@@ -25,6 +25,10 @@ class Observation(BaseModel):
     side_sag_mm: float = Field(ge=0, le=80)
     damping_s: float = Field(ge=0, le=20)
     twist_deg: float = Field(ge=-45, le=45)
+    # Supplier report grouping axes. Both are required together; rows without
+    # them still run through the factor model but cannot be mailed to suppliers.
+    bench: str | None = Field(default=None, min_length=1, max_length=24)
+    spec: str | None = Field(default=None, min_length=1, max_length=24)
 
 
 class Parameters(BaseModel):
@@ -36,4 +40,7 @@ def normalize(rows):
     identifiers = {row["id"] for row in rows}
     if len(identifiers) != len(rows):
         raise ValueError("Observation IDs must be unique within a batch.")
+    for row in rows:
+        if (row.get("bench") is None) != (row.get("spec") is None):
+            raise ValueError("Bench and specification must be provided together.")
     return rows

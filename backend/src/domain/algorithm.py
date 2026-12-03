@@ -39,6 +39,9 @@ def evaluate(rows, params):
             "worst_channel": CHANNELS[channel], "residual_z": number(residual[i, channel]),
             "noise_adjusted_residual": number(weighted[i].max()),
             "review": bool(weighted[i].max() > 2.6),
+            # Full six-point residual plus grouping axes for supplier reports.
+            **{f"residual_{name}": number(value) for name, value in zip(CHANNELS, residual[i])},
+            "bench": rows[i].get("bench"), "spec": rows[i].get("spec"),
         })
     return {
         "metrics": {

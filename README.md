@@ -48,6 +48,17 @@ curl --fail http://127.0.0.1:18272/api/auth/login \
 按 `worst_channel` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。
 响应包含原始观测批次 SHA-256，便于下游追踪。
 
+## 供应商留出误差报告
+
+审批通过的因子报告可向供应商发出留出（holdout）残差。每张参评床垫只计一次，取其六个测点的残差；分组可选压缩台 `bench`、规格 `spec` 或两项交叉 `cross`，每组返回平方和 `sum_squares`、床垫张数 `sheet_count` 与均方根 `rmse`（按张数×6 个测点计）。交叉组不足 5 张的不单发，台架与规格边缘组不受该门槛限制。观测行需同时提供 `bench` 与 `spec`（两者同时为空则该床垫不参与供应商分组）。
+
+1. 审核员通过 `POST /api/suppliers` 登记供应商，`GET /api/suppliers` 分页查看。
+2. 先 `GET /api/runs/{id}/supplier-report/plan?supplier_id=...&dimensions=bench,cross` 预览拟发分组、该供应商已收覆盖 `received_coverage` 与安全分法 `plan`。
+3. `POST /api/runs/{id}/supplier-report/dispatches` 发单，必须带 `Idempotency-Key`；重试沿用同一键，返回原单且不新增台账。请求体 `{"supplier_id":"...","dimensions":["bench","cross"]}`。
+4. 若拟发分组与该供应商已收的同份报告分组能按覆盖范围加减（台架/规格边缘与交叉单元之间的平方和加减）拆出互不重叠的小组，服务自动改用保留最多组的安全分法（`plan_status=repartition`），拆出的组带 `add`、`subtract` 与覆盖单元 `cells`；无法干净拆分时返回 `409 dispatch_unsafe`，不发任何内容。
+5. 并发发单按入账先后判定：同一报告/供应商的写入以咨询锁串行化，台账按 `created_at, id` 排序，重试不新增记录。
+6. `GET /api/runs/{id}/supplier-report/dispatches?supplier_id=...` 按入账先后回读每次实际发出的范围与误差；`GET /api/supplier-dispatches/{dispatch_id}` 回读单据快照。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -60,6 +71,8 @@ curl --fail http://127.0.0.1:18272/api/auth/login \
 | `side_sag_mm` | 0–80 |
 | `damping_s` | 0–20 |
 | `twist_deg` | -45–45 |
+| `bench` | 可选，压缩台标识，1–24 字符，需与 `spec` 同时提供 |
+| `spec` | 可选，床垫规格标识，1–24 字符，需与 `bench` 同时提供 |
 
 调优字段为 `components`。可查阅 `backend/src/domain/algorithm.py` 中的拟合、指标和导出字段。`fixture.py` 固定模拟数据随机种子，作业保存输入哈希及算法参数。演示数据用于验证代码和交接流程，门槛为该模拟团队的验收设置。
 
